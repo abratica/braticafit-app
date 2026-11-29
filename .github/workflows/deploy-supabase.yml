@@ -20,6 +20,8 @@ jobs:
       FATSECRET_CLIENT_SECRET: ${{ secrets.FATSECRET_CLIENT_SECRET }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       DAILY_API_KEY: ${{ secrets.DAILY_API_KEY }}
+      WHOOP_CLIENT_ID: ${{ secrets.WHOOP_CLIENT_ID }}
+      WHOOP_CLIENT_SECRET: ${{ secrets.WHOOP_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
@@ -36,6 +38,7 @@ jobs:
         run: |
           supabase functions deploy api  --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
           supabase functions deploy jobs --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
+          supabase functions deploy whoop --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
 
       - name: Configure sign-in redirect URL
         run: |
@@ -108,3 +111,8 @@ jobs:
           jq '{domain_name, config: (.config | {enable_transcription_storage, hide_daily_branding})}' daily.json || true
           rm -f daily.json
           supabase secrets set --project-ref "$PROJECT_REF" --yes DAILY_API_KEY="$DAILY_API_KEY"
+
+      - name: Connect WHOOP when the keys are set
+        run: |
+          if [ -z "$WHOOP_CLIENT_ID" ] || [ -z "$WHOOP_CLIENT_SECRET" ]; then echo "WHOOP keys not set; skipping"; exit 0; fi
+          supabase secrets set --project-ref "$PROJECT_REF" --yes WHOOP_CLIENT_ID="$WHOOP_CLIENT_ID" WHOOP_CLIENT_SECRET="$WHOOP_CLIENT_SECRET"

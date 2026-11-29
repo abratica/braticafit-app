@@ -7,6 +7,7 @@ import { runWeekly } from "../_shared/tasks.ts";
 import { sql, ownerId } from "../_shared/db.ts";
 import { groqConfigured, suggestVideos, transcribe } from "../_shared/voice.ts";
 import { joinCall, processCalls } from "../_shared/calls.ts";
+import { whoopConfigured, whoopDisconnect, whoopStartUrl, whoopSyncUser } from "../_shared/whoop.ts";
 import { APP_URL, COACH_INBOX, DEFAULT_WELCOME, emailConfigured, renderAccessRequest, renderWelcome, sendEmail } from "../_shared/email.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "https://ktpztiyqyoalrwnqtqme.supabase.co";
@@ -283,6 +284,21 @@ Deno.serve(async (req) => {
         const id = String(body.call_id ?? "");
         await new Promise((res) => setTimeout(res, 8000));
         return json({ ok: true, result: await processCalls(id) });
+      }
+      case "whoop_start": {
+        // Where to send the person to approve BraticaFit on WHOOP's site.
+        if (!whoopConfigured()) return json({ error: "WHOOP isn't set up yet" }, 400);
+        return json({ url: await whoopStartUrl(me.id) });
+      }
+      case "whoop_sync": {
+        const [l] = await sql`select last_sync_at > now() - interval '1 minute' as recent from private.whoop_links where user_id = ${me.id}`;
+        if (!l) return json({ error: "WHOOP isn't connected" }, 400);
+        if (l.recent) return json({ ok: true, recent: true });
+        return json({ ok: true, ...(await whoopSyncUser(me.id, 7)) });
+      }
+      case "whoop_disconnect": {
+        await whoopDisconnect(me.id);
+        return json({ ok: true });
       }
       default:
         return json({ error: "unknown action" }, 400);

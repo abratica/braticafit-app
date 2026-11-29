@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.jobs]
 verify_jwt = false
+
+[functions.whoop]
+verify_jwt = false

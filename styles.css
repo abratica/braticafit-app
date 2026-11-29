@@ -614,3 +614,17 @@ a.btn.primary { color: var(--accent-ink); }
 #call .call-tx i { width: 8px; height: 8px; border-radius: 50%; background: #EF4444; }
 #call .call-tx[hidden] { display: none; }
 #call .call-stage { flex: 1; min-height: 0; padding-bottom: env(safe-area-inset-bottom); }
+
+/* WHOOP */
+.wh-top { display: flex; align-items: center; gap: 16px; }
+.wh-ring { width: 84px; height: 84px; flex: none; }
+.wh-ring text { font: 600 19px var(--display); fill: var(--ink, currentColor); }
+.wh-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.wh-stats b { display: block; font: 600 18px/1.2 var(--display); }
+.wh-stats span { font: 500 10px/1.2 var(--display); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.wh-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 74px; margin-top: 18px; align-items: end; }
+.wh-bar { display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.wh-bar span { display: block; border-radius: 4px; min-height: 4px; }
+.wh-bar em { font: 500 11px var(--display); font-style: normal; color: var(--muted); text-align: center; margin-top: 4px; }
+.wh-btns { display: flex; gap: 8px; margin-top: 10px; }
+.wh-btns .btn { flex: 1; }

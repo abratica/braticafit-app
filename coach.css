@@ -520,3 +520,4 @@ body > .c-modal { z-index: 75; }
   .c-call-what { grid-column: 1; }
   .c-call-act { grid-column: 2; grid-row: 1 / span 2; }
 }
+.c-muted { color: var(--muted); font-size: 13px; }

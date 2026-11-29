@@ -151,6 +151,12 @@ $("#sheet").addEventListener("click", (e) => { if (e.target.closest("[data-close
 // ---------------------------------------------------------------------------
 // The welcome email links to ?setup=<token>: the Create password screen.
 let setupToken = new URLSearchParams(location.search).get("setup");
+// Coming back from WHOOP's approval screen: ?whoop=connected | cancelled | error
+let whoopReturn = new URLSearchParams(location.search).get("whoop");
+if (whoopReturn) {
+  const p = new URLSearchParams(location.search); p.delete("whoop");
+  history.replaceState(null, "", location.pathname + (p.toString() ? `?${p}` : "") + location.hash);
+}
 // What to show right after signing in: "install" (add to home screen) or "newpw" (make a new password).
 let afterSignIn = null;
 function dropSetupFromUrl() {
@@ -1693,7 +1699,8 @@ async function renderProgress() {
       <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
   }
 
-  app.innerHTML = `
+  const whoop = await whoopSection();
+  app.innerHTML = `${whoop}
     <h3>This week</h3>
     <div class="stat-grid">
       <div class="stat"><b>${planned ? `${done} of ${planned}` : done}</b><span>Workouts done</span></div>
@@ -1737,6 +1744,55 @@ async function renderProgress() {
   });
   app.querySelectorAll("[data-obs]").forEach((b) => b.addEventListener("click", () => openObservation(b.dataset.obs)));
   refreshDot();
+}
+
+// ---------------------------------------------------------------------------
+// WHOOP: today's recovery, sleep and strain, and the last 7 days (only once connected)
+// ---------------------------------------------------------------------------
+const recColor = (v) => (v == null ? "var(--line)" : v >= 67 ? "#16A34A" : v >= 34 ? "#EAB308" : "#DC2626");
+const hoursFmt = (h) => { if (h == null) return "–"; const m = Math.round(Number(h) * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
+function whenFmt(t) {
+  const d = new Date(t);
+  return d.toDateString() === new Date().toDateString() ? `today at ${timeFmt.format(d)}` : `${dayFmt.format(d)} at ${timeFmt.format(d)}`;
+}
+async function whoopSection() {
+  const { data: st } = await db.rpc("whoop_status");
+  if (!st?.connected) return "";
+  const today = ymd();
+  const { data } = await db.from("whoop_days").select("day,recovery,hrv,rhr,sleep_hours,strain,calibrating")
+    .gte("day", ymd(addDays(new Date(), -6))).order("day");
+  const days = data ?? [];
+  const last = days[days.length - 1];
+  if (!last) return `<h3>Recovery</h3><div class="card"><p class="small muted" style="margin:0">Connected to WHOOP. Your numbers show up here after your next night's sleep.</p></div>`;
+  const r = last.recovery;
+  const C = 2 * Math.PI * 34;
+  const ring = `<svg class="wh-ring" viewBox="0 0 80 80" role="img" aria-label="Recovery ${r ?? "not scored yet"}${r != null ? " percent" : ""}">
+    <circle cx="40" cy="40" r="34" fill="none" stroke="var(--line)" stroke-width="7"/>
+    ${r != null ? `<circle cx="40" cy="40" r="34" fill="none" stroke="${recColor(r)}" stroke-width="7" stroke-linecap="round"
+      stroke-dasharray="${((C * r) / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 40 40)"/>` : ""}
+    <text x="40" y="46" text-anchor="middle">${r != null ? `${r}%` : "–"}</text></svg>`;
+  const label = last.day === today ? "Today" : dayFmt.format(new Date(last.day + "T12:00"));
+  const bars = Array.from({ length: 7 }, (_, i) => {
+    const day = ymd(addDays(new Date(), i - 6));
+    const d = days.find((x) => x.day === day);
+    const v = d?.recovery;
+    const name = new Intl.DateTimeFormat(undefined, { weekday: "narrow" }).format(new Date(day + "T12:00"));
+    return `<div class="wh-bar" title="${esc(dayFmt.format(new Date(day + "T12:00")))}: ${v != null ? `${v}%` : "no score"}">
+      <span style="height:${v != null ? Math.max(4, Math.round(v * 0.54)) : 3}px;background:${recColor(v)}"></span><em>${name}</em></div>`;
+  }).join("");
+  return `<h3>Recovery</h3>
+    <div class="card wh-card">
+      <div class="wh-top">${ring}
+        <div><b>${label}</b><div class="small muted">${last.calibrating ? "WHOOP is still calibrating" : r == null ? "Recovery isn't scored yet" : r >= 67 ? "Green" : r >= 34 ? "Yellow" : "Red"}</div></div>
+      </div>
+      <div class="wh-stats">
+        <div><b>${last.hrv != null ? Math.round(last.hrv) : "–"}</b><span>HRV (ms)</span></div>
+        <div><b>${last.rhr ?? "–"}</b><span>Resting HR</span></div>
+        <div><b>${hoursFmt(last.sleep_hours)}</b><span>Sleep</span></div>
+        <div><b>${last.strain ?? "–"}</b><span>Strain</span></div>
+      </div>
+      <div class="wh-bars" aria-label="Recovery, last 7 days">${bars}</div>
+    </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2558,12 +2614,23 @@ async function renderSettings() {
   $("#sub").textContent = "Settings";
   const { data: labs } = isCoach ? await db.from("labs").select("*").order("taken_on", { ascending: false }).limit(10) : { data: [] };
   const pushState = await pushStatus();
+  const { data: wh } = await db.rpc("whoop_status");
 
   app.innerHTML = `
     <p class="small muted" style="margin:6px 2px 0">${esc(user?.email ?? "")}</p>
     ${isCoach ? `<h3>Coach</h3>
     <div class="card coach-entry"><div class="main"><b>Coach mode</b><div class="small muted">Dashboard and exercise Library. Best on your laptop.</div></div>
       <button class="btn primary" id="coach-open">Open</button></div>` : ""}
+    <h3>WHOOP</h3>
+    <div class="card">
+      ${!wh?.connected ? `<p class="small" style="margin-top:0">Connect your WHOOP to bring your recovery, sleep and strain into the app.${isCoach ? "" : " Andrew sees them too, so he can plan around them."}</p>
+        <button class="btn primary block" id="wh-on">Connect WHOOP</button>`
+      : wh.error === "reconnect" ? `<p class="small" style="margin-top:0">WHOOP stopped sharing with BraticaFit. Connect again to keep your numbers coming in.</p>
+        <button class="btn primary block" id="wh-on">Connect again</button>`
+      : `<p class="small" style="margin-top:0;color:var(--good)">Connected</p>
+        <p class="small muted">Recovery, sleep and strain come in automatically.${wh.last_sync_at ? ` Last updated ${esc(whenFmt(wh.last_sync_at))}.` : ""}</p>
+        <div class="wh-btns"><button class="btn ghost" id="wh-sync">Update now</button><button class="btn ghost" id="wh-off">Disconnect</button></div>`}
+    </div>
     <h3>Notifications</h3>
     <div class="card">
       <p class="small" style="margin-top:0">${isCoach ? "Messages from clients, patterns when they show up, and your Sunday summary." : "Messages from your coach."}</p>
@@ -2594,6 +2661,22 @@ async function renderSettings() {
     <button class="btn ghost block" id="out" style="margin-top:18px">Sign out</button>
   `;
   $("#coach-open")?.addEventListener("click", () => openCoachMode());
+  $("#wh-on")?.addEventListener("click", async (e) => {
+    e.target.disabled = true; e.target.textContent = "Opening WHOOP…";
+    try { const r = await api("whoop_start"); location.href = r.url; }
+    catch (err) { toast(err.message); e.target.disabled = false; e.target.textContent = "Connect WHOOP"; }
+  });
+  $("#wh-sync")?.addEventListener("click", async (e) => {
+    e.target.disabled = true; e.target.textContent = "Updating…";
+    try { await api("whoop_sync"); toast("WHOOP updated"); } catch (err) { toast(err.message); }
+    renderSettings();
+  });
+  $("#wh-off")?.addEventListener("click", async (e) => {
+    if (!e.target.dataset.sure) { e.target.dataset.sure = "1"; e.target.textContent = "Tap again to disconnect"; return; }
+    e.target.disabled = true;
+    try { await api("whoop_disconnect"); toast("WHOOP disconnected"); } catch (err) { toast(err.message); }
+    renderSettings();
+  });
   $("#push")?.addEventListener("click", enablePush);
   $("#test")?.addEventListener("click", async () => {
     try { const r = await api("test_push"); toast(r.sent ? "Sent. It should pop up in a moment." : "No devices subscribed yet"); }
@@ -2697,7 +2780,7 @@ async function handleHash() {
 async function openCoachMode(view) {
   if (!isCoach) return;
   try {
-    const m = await import("./coach.js?v=16");
+    const m = await import("./coach.js?v=17");
     await m.openCoach({ db, user, esc, toast, ymd, api, view, exit: () => go(tab) });
   } catch (e) { toast("Couldn't open coach mode"); console.error(e); }
 }
@@ -2745,6 +2828,12 @@ async function enter(session) {
   $("#tabs").hidden = false;
   $("#settings").hidden = false;
   if (!(await handleHash())) await go(tab);
+  if (whoopReturn) {
+    const r = whoopReturn; whoopReturn = null;
+    if (r === "connected") { toast("WHOOP connected"); await go("progress"); }
+    else if (r === "cancelled") toast("WHOOP wasn't connected");
+    else toast("Couldn't connect WHOOP. Try again from Settings.");
+  }
   armBack();
   refreshDot();
 }

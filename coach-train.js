@@ -422,7 +422,28 @@ export function createTrain(ctx) {
       <div class="c-tabs">${tabs.map(([k, l]) => `<button data-t-tab="${k}" aria-current="${c.tab === k ? "page" : "false"}">${l}</button>`).join("")}</div>`;
     const body = { overview: overviewTab, training: trainingTab, nutrition: nutritionTab, settings: settingsTab }[c.tab]?.(d) ?? "";
     const calls = c.tab === "overview" && !c.is_me && st.callsUI ? await st.callsUI.clientSection(c.user_id) : "";
-    return head + body + calls;
+    const whoop = c.tab === "overview" ? await whoopSection(c.user_id) : "";
+    return head + body + whoop + calls;
+  }
+
+  // WHOOP: the last two weeks of recovery, sleep and strain, once the client has connected.
+  async function whoopSection(userId) {
+    const { data: w, error } = await db.rpc("coach_whoop", { p_client: userId, p_days: 14 });
+    if (error || !w?.connected) return "";
+    const color = (v) => (v == null ? "var(--muted)" : v >= 67 ? "#16A34A" : v >= 34 ? "#EAB308" : "#DC2626");
+    const hrs = (h) => { if (h == null) return "–"; const m = Math.round(Number(h) * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
+    const fmt = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
+    const rows = (w.days ?? []).map((d) => `<tr>
+        <td>${esc(fmt.format(new Date(d.day + "T12:00")))}</td>
+        <td>${d.recovery != null ? `<span class="c-dot" style="background:${color(d.recovery)};display:inline-block;margin-right:6px;vertical-align:middle"></span>${d.recovery}%` : "–"}</td>
+        <td>${hrs(d.sleep_hours)}${d.sleep_perf != null ? ` <span class="c-muted">· ${d.sleep_perf}%</span>` : ""}</td>
+        <td>${d.strain ?? "–"}</td>
+        <td>${d.hrv != null ? Math.round(d.hrv) : "–"}</td>
+        <td>${d.rhr ?? "–"}</td></tr>`).join("");
+    const synced = w.last_sync_at ? `Updated ${esc(ctx.ago ? ctx.ago(w.last_sync_at) : fmt.format(new Date(w.last_sync_at)))}` : "";
+    return `<section class="c-card"><div class="c-card-head"><h3>WHOOP</h3><span class="c-muted">${synced}</span></div>
+      ${rows ? `<table class="c-table"><thead><tr><th>Day</th><th>Recovery</th><th>Sleep</th><th>Strain</th><th>HRV</th><th>Resting HR</th></tr></thead><tbody>${rows}</tbody></table>`
+        : `<p class="c-empty-line">Connected. Numbers show up after their next night's sleep.</p>`}</section>`;
   }
 
   function overviewTab(d) {
