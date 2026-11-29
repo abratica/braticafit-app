@@ -423,7 +423,21 @@ export function createTrain(ctx) {
     const body = { overview: overviewTab, training: trainingTab, nutrition: nutritionTab, settings: settingsTab }[c.tab]?.(d) ?? "";
     const calls = c.tab === "overview" && !c.is_me && st.callsUI ? await st.callsUI.clientSection(c.user_id) : "";
     const whoop = c.tab === "overview" ? await whoopSection(c.user_id) : "";
-    return head + body + whoop + calls;
+    const focus = c.tab === "overview" ? await focusSection(c.user_id) : "";
+    return head + body + focus + whoop + calls;
+  }
+
+  // The short note at the top of the client's Home: what this week is about. Empty = not shown.
+  async function focusSection(userId) {
+    const thisMon = mondayOf(todayStr()), nextMon = addDays(thisMon, 7);
+    const { data: f, error } = await db.rpc("coach_week_focus", { p_client: userId, p_weeks: [thisMon, nextMon] });
+    if (error) return "";
+    const fmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+    const box = (mon, label) => `<label class="bld-f"><span>${label} · starts ${esc(fmt.format(new Date(mon + "T12:00")))}</span>
+      <textarea rows="2" maxlength="600" data-focus="${mon}" placeholder="One or two lines on why the week looks the way it does">${esc(f?.[mon] ?? "")}</textarea></label>
+      <div class="c-mail-actions" style="margin:6px 0 14px"><button class="btn ghost" data-focus-save="${mon}">Save</button></div>`;
+    return `<section class="c-card"><div class="c-card-head"><h3>Weekly focus</h3><span class="c-muted">Shows at the top of their Home</span></div>
+      ${box(thisMon, "This week")}${box(nextMon, "Next week")}</section>`;
   }
 
   // WHOOP: the last two weeks of recovery, sleep and strain, once the client has connected.
@@ -925,6 +939,16 @@ export function createTrain(ctx) {
     if (error) return toast(error.message);
     toast("Saved");
     ctx.render();
+  });
+  ctx.root.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-focus-save]");
+    if (!b || !st.client) return;
+    const mon = b.dataset.focusSave;
+    const ta = ctx.root.querySelector(`[data-focus="${mon}"]`);
+    b.disabled = true;
+    const { error } = await db.rpc("coach_save_focus", { p_client: st.client.user_id, p_week: mon, p_body: ta?.value ?? "" });
+    b.disabled = false;
+    toast(error ? error.message : ta?.value.trim() ? "Focus saved" : "Focus cleared");
   });
   // Drag workouts between days (client calendar and program weeks).
   ctx.root.addEventListener("dragstart", (e) => {

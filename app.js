@@ -601,58 +601,132 @@ function workoutMeta(w, nEx) {
 }
 
 // ---------------------------------------------------------------------------
-// Today (home): today's workout and the daily recap
+// Home ("Your week"): today on top (with WHOOP recovery), a to-do card only when something's due,
+// the coach's focus for the week, then every day of the week.
 // ---------------------------------------------------------------------------
-async function renderHome() {
-  $("#sub").textContent = dayFmt.format(new Date());
-  const [{ data: ws }, { data: recaps }] = await Promise.all([
-    db.from("workouts").select("*, workout_exercises(count)").eq("scheduled_on", ymd()).order("created_at"),
-    db.from("recaps").select("id").gte("recorded_at", startOfToday().toISOString()).limit(1),
-  ]);
-  const list = ws ?? [];
-  const w = list.find((x) => !x.completed_at) ?? list[0];
-  const nEx = w?.workout_exercises?.[0]?.count ?? 0;
-  const recapDone = (recaps ?? []).length > 0;
+const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+const monthDayFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
-  let workout;
+function weekRange(mon) {
+  const sun = addDays(mon, 6);
+  const a = monthDayFmt.format(mon), b = sun.getMonth() === mon.getMonth() ? String(sun.getDate()) : monthDayFmt.format(sun);
+  return `${a} – ${b}`;
+}
+const pillMeta = (w) => [w.duration_min ? `${w.duration_min} min` : "", w.time_of_day ?? ""].filter(Boolean).join(" · ");
+function pill(w) {
+  const meta = pillMeta(w);
+  return `<button class="hpill k-${w.kind}${w.completed_at ? " done" : ""}" data-open="${w.id}">
+    <span>${esc(w.title)}</span>${meta ? `<em>${esc(meta)}</em>` : ""}${w.completed_at ? ICO.check : ""}</button>`;
+}
+
+async function renderHome() {
+  const mon = weekStart();
+  const today = ymd();
+  $("#sub").textContent = weekRange(mon);
+  const now = new Date();
+  const [{ data: ws }, { data: wh }, { data: focus }, { count: unread }, { data: nextCall }, { data: noted }] = await Promise.all([
+    db.from("workouts").select("*, workout_exercises(count)").gte("scheduled_on", ymd(mon)).lte("scheduled_on", ymd(addDays(mon, 6)))
+      .order("scheduled_on").order("created_at"),
+    db.from("whoop_days").select("day,recovery,hrv,sleep_hours").eq("day", today).maybeSingle(),
+    db.from("week_focus").select("body").eq("week", ymd(mon)).maybeSingle(),
+    db.from("messages").select("id", { count: "exact", head: true }).eq("from_coach", true).is("read_at", null),
+    db.from("calls").select("id,starts_at,minutes,title").gte("starts_at", new Date(now - 3 * 3600e3).toISOString())
+      .lte("starts_at", new Date(+now + 24 * 3600e3).toISOString()).order("starts_at").limit(1),
+    db.from("calls").select("id,starts_at,notes").eq("notes_status", "done").gte("starts_at", new Date(now - 21 * 864e5).toISOString())
+      .order("starts_at", { ascending: false }).limit(1),
+  ]);
+  const week = ws ?? [];
+  const todays = week.filter((w) => w.scheduled_on === today);
+  const w = todays.find((x) => !x.completed_at) ?? todays[0];
+  const others = todays.filter((x) => x !== w);
+  const later = week.find((x) => x.scheduled_on > today && !x.completed_at);
+
+  // ---- today
+  let todayCard;
   if (!w) {
-    workout = `<div class="card rest">
+    todayCard = `<div class="card today-card">
+      <div class="today-label">Today · ${esc(weekdayFmt.format(now))}</div>
       <div class="w-title">Rest day</div>
-      <p class="small muted" style="margin:4px 0 14px">Nothing planned for today.</p>
-      <button class="btn ghost block" id="plan">Plan a workout</button></div>`;
+      <p class="small muted" style="margin:2px 0 0">${later ? `Next: ${esc(later.title)} · ${esc(weekdayFmt.format(new Date(later.scheduled_on + "T12:00")))}` : "Nothing planned for today."}</p>
+      ${recoveryStrip(wh)}
+      <button class="btn ghost block" id="plan" style="margin-top:12px">Plan a workout</button></div>`;
   } else {
-    const thumb = w.kind === "video" && w.video_id
-      ? `<button class="vthumb" data-open="${w.id}" style="background-image:url('${ytThumb(w.video_id)}')" aria-label="Play ${esc(w.title)}">
-           <span class="play">${ICO.play}</span>${w.duration_min ? `<span class="dur">${w.duration_min} min</span>` : ""}<span class="tag">Video</span></button>`
-      : "";
-    workout = `<div class="card w-card">${thumb}
+    const nEx = w.workout_exercises?.[0]?.count ?? 0;
+    todayCard = `<div class="card today-card">
+      <div class="today-label">Today · ${esc(weekdayFmt.format(now))}</div>
       <div class="w-title">${esc(w.title)}</div>
       <div class="small muted">${workoutMeta(w, nEx)}</div>
+      ${recoveryStrip(wh)}
       ${w.completed_at
         ? `<div class="done-line">${ICO.check}<span>Done${w.feel ? ` · felt ${feelLabel(FEEL, w.feel).toLowerCase()}` : ""}</span></div>`
-        : `<button class="btn primary block start" data-open="${w.id}">${ICO.play}Start workout</button>`}
+        : `<button class="btn primary block start" data-open="${w.id}">${ICO.play}${w.kind === "video" ? "Play video" : "Start workout"}</button>`}
+      ${others.length ? `<div class="also">${others.map((o) => `<button class="also-row" data-open="${o.id}">
+          <span>Also today · <b>${esc(o.title)}</b>${pillMeta(o) ? ` · ${esc(pillMeta(o))}` : ""}</span>${o.completed_at ? ICO.check : ICO.chevR}</button>`).join("")}</div>` : ""}
     </div>`;
   }
 
+  // ---- to do (only when something's due)
+  const todo = [];
+  if (unread) todo.push(`<button class="todo-row" data-go="coach"><span class="todo-ico">${ICO.send}</span>
+    <span><b>${unread === 1 ? "New message from Andrew" : `${unread} new messages from Andrew`}</b><span class="small muted">Tap to read</span></span>${ICO.chevR}</button>`);
+  const call = nextCall?.[0];
+  if (call && new Date(call.starts_at).getTime() + (call.minutes ?? 30) * 60e3 > now) {
+    const at = new Date(call.starts_at);
+    todo.push(`<button class="todo-row" data-go="coach"><span class="todo-ico">${ICO.video}</span>
+      <span><b>${esc(call.title || "Call")} with Andrew</b><span class="small muted">${at.toDateString() === now.toDateString() ? "Today" : "Tomorrow"} at ${esc(timeFmt.format(at))}</span></span>${ICO.chevR}</button>`);
+  }
+  const nc = noted?.[0];
+  (nc?.notes?.actions ?? []).forEach((a, i) => {
+    if (a.who === "Andrew" || a.done) return;
+    todo.push(`<label class="todo-row check"><input type="checkbox" data-act="${nc.id}:${i}">
+      <span><b>${esc(a.text)}</b><span class="small muted">From your call on ${esc(monthDayFmt.format(new Date(nc.starts_at)))}</span></span></label>`);
+  });
+
+  // ---- the week
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(mon, i), key = ymd(d), isToday = key === today;
+    const items = week.filter((x) => x.scheduled_on === key);
+    return `<div class="hw-day${isToday ? " today" : ""}${key < today ? " past" : ""}">
+      <div class="hw-head">${esc(weekdayFmt.format(d))} ${d.getDate()}${isToday ? " · Today" : ""}</div>
+      <div class="hw-pills">${items.length ? items.map(pill).join("") : `<span class="hpill rest">Rest</span>`}</div></div>`;
+  }).join("");
+
   app.innerHTML = `
     <div id="install-slot"></div>
-    <h3>Today's workout</h3>
-    ${workout}
-    <h3>Daily recap</h3>
-    <button class="recap-btn" id="recap">
-      <span class="recap-ico ${recapDone ? "done" : ""}">${recapDone ? ICO.check : ICO.mic}</span>
-      <span><b>${recapDone ? "Today's recap is in" : "Tell me how today went"}</b>
-      <span class="small muted">${recapDone ? "Tap to add more" : "Talk for about a minute"}</span></span>
-    </button>`;
+    <h2 class="home-title"><em>Your</em> week</h2>
+    ${todayCard}
+    ${todo.length ? `<h3>To do</h3><div class="card todo-card">${todo.join("")}</div>` : ""}
+    ${focus?.body ? `<h3>This week's focus</h3><div class="card focus-card"><p>${esc(focus.body)}</p><span class="small muted">Andrew</span></div>` : ""}
+    <h3>The week</h3>
+    <div class="hw">${days}</div>`;
 
   app.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
     const start = b.classList.contains("start");
     if (start) primeAudio();
     openSession(b.dataset.open, { autoStart: start });
   }));
+  app.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => go(b.dataset.go)));
+  app.querySelectorAll("[data-act]").forEach((c) => c.addEventListener("change", async () => {
+    const [id, i] = c.dataset.act.split(":");
+    c.disabled = true;
+    const { error } = await db.rpc("call_action_done", { p_call: id, p_idx: Number(i), p_done: c.checked });
+    if (error) { toast(error.message); c.checked = !c.checked; c.disabled = false; return; }
+    c.closest(".todo-row").classList.add("checked");
+    setTimeout(() => { if (tab === "today") renderHome(); }, 600);
+  }));
   $("#plan")?.addEventListener("click", () => openPlanner());
-  $("#recap").addEventListener("click", openRecap);
   showInstallBar();
+}
+
+// WHOOP recovery for today, if they've connected (nothing otherwise).
+function recoveryStrip(d) {
+  if (!d || (d.recovery == null && d.sleep_hours == null)) return "";
+  const r = d.recovery;
+  const C = 2 * Math.PI * 14;
+  const ring = r != null ? `<svg class="rec-ring" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="14" fill="none" stroke="var(--line)" stroke-width="4"/>
+    <circle cx="17" cy="17" r="14" fill="none" stroke="${recColor(r)}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${((C * r) / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 17 17)"/></svg>` : "";
+  const bits = [d.hrv != null ? `HRV ${Math.round(d.hrv)}` : "", d.sleep_hours != null ? `Sleep ${hoursFmt(d.sleep_hours)}` : "", "from WHOOP"].filter(Boolean).join(" · ");
+  return `<button class="rec-strip" data-go="progress">${ring}<span><b>${r != null ? `Recovery ${r}%` : "Sleep"}</b><span class="small muted">${bits}</span></span></button>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2780,7 +2854,7 @@ async function handleHash() {
 async function openCoachMode(view) {
   if (!isCoach) return;
   try {
-    const m = await import("./coach.js?v=17");
+    const m = await import("./coach.js?v=18");
     await m.openCoach({ db, user, esc, toast, ymd, api, view, exit: () => go(tab) });
   } catch (e) { toast("Couldn't open coach mode"); console.error(e); }
 }

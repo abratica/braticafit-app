@@ -628,3 +628,48 @@ a.btn.primary { color: var(--accent-ink); }
 .wh-bar em { font: 500 11px var(--display); font-style: normal; color: var(--muted); text-align: center; margin-top: 4px; }
 .wh-btns { display: flex; gap: 8px; margin-top: 10px; }
 .wh-btns .btn { flex: 1; }
+
+/* Home: "Your week" */
+.home-title { margin: 14px 2px 12px; }
+.home-title em { font-style: normal; }
+[data-theme="clarity"] .home-title { font-size: 30px; }
+[data-theme="clarity"] .home-title em { font-style: italic; font-weight: 400; margin-right: .14em; }
+.today-card { padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.today-label { font: 600 12px/1 var(--display); text-transform: uppercase; letter-spacing: .14em; color: var(--accent); margin-bottom: 6px; }
+.today-card .start { margin-top: 12px; height: 54px; font-size: 17px; }
+.today-card .done-line { margin-top: 12px; }
+.rec-strip { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 10px 12px; border: 0; border-radius: 12px;
+  background: var(--chip); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.rec-strip > span { display: flex; flex-direction: column; gap: 2px; }
+.rec-strip b { font: 600 15px/1.2 var(--display); }
+.rec-ring { width: 34px; height: 34px; flex: none; }
+.also { margin-top: 12px; border-top: 1px solid var(--line); }
+.also-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 8px 0 0;
+  border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.also-row b { font-weight: 600; }
+.also-row svg, .todo-row > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.todo-card { padding: 4px 14px; }
+.todo-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 0; border: 0; background: none;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.todo-row + .todo-row { border-top: 1px solid var(--line); }
+.todo-row > span:not(.todo-ico) { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.todo-row b { font-weight: 600; font-size: 15px; }
+.todo-ico { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 10px; background: var(--chip); color: var(--accent); }
+.todo-ico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.todo-row.check input { width: 24px; height: 24px; margin: 7px; accent-color: var(--accent); flex: none; }
+.todo-row.checked b { text-decoration: line-through; color: var(--muted); }
+.focus-card p { margin: 0 0 8px; line-height: 1.5; }
+.hw { display: flex; flex-direction: column; gap: 4px; }
+.hw-day { padding: 10px 2px 12px; border-bottom: 1px solid var(--line); }
+.hw-day.today { padding: 12px; border: 2px solid var(--accent); border-radius: 14px; background: var(--card); margin: 4px 0; }
+.hw-head { font: 600 12px/1 var(--display); text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin-bottom: 9px; }
+.hw-day.today .hw-head { color: var(--accent); }
+.hw-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.hpill { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 7px 12px; border: 0; border-radius: 9px;
+  color: #FFFFFF; font: 600 15px/1.2 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.hpill em { font-style: normal; font-weight: 400; opacity: .9; }
+.hpill svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.hpill.k-written { background: #7C5E93; }
+.hpill.k-video { background: #3B6C9E; }
+.hpill.done { opacity: .55; }
+.hpill.rest { background: var(--chip); color: var(--muted); cursor: default; font-weight: 500; }

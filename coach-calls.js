@@ -143,7 +143,7 @@ export function createCalls(ctx) {
     const show = () => `
       ${n.summary ? `<p>${esc(n.summary)}</p>` : ""}
       ${n.points?.length ? `<h3>What we covered</h3><ul class="c-notes">${n.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
-      ${n.actions?.length ? `<h3>Next steps</h3><ul class="c-notes">${n.actions.map((a) => `<li><b>${a.who === "Andrew" ? "You" : esc(c.name)}:</b> ${esc(a.text)}</li>`).join("")}</ul>` : ""}
+      ${n.actions?.length ? `<h3>Next steps</h3><ul class="c-notes">${n.actions.map((a) => `<li><b>${a.who === "Andrew" ? "You" : esc(c.name)}:</b> ${esc(a.text)}${a.done ? ` <span class="c-muted">· done</span>` : ""}</li>`).join("")}</ul>` : ""}
       <div class="c-mail-actions" style="margin-top:14px">${c.notes ? `<button class="btn ghost" id="cn-edit">Edit notes</button>` : ""}</div>`;
     const edit = () => `
       <label class="bld-f"><span>Summary</span><textarea id="cn-sum" rows="3">${esc(n.summary || "")}</textarea></label>
@@ -171,7 +171,8 @@ export function createCalls(ctx) {
       if (b?.id === "cn-cancel") body.innerHTML = show();
       if (b?.id === "cn-save") {
         const next = { summary: box.querySelector("#cn-sum").value.trim(), points: lines("#cn-pts"),
-          actions: [...lines("#cn-them").map((text) => ({ who: "client", text })), ...lines("#cn-me").map((text) => ({ who: "Andrew", text }))] };
+          actions: [...lines("#cn-them").map((text) => ({ who: "client", text, ...((n.actions ?? []).some((a) => a.who !== "Andrew" && a.done && a.text === text) ? { done: true } : {}) })),
+                    ...lines("#cn-me").map((text) => ({ who: "Andrew", text }))] };
         b.disabled = true;
         const { error: err } = await db.rpc("coach_save_notes", { p_id: c.id, p_notes: next });
         if (err) { b.disabled = false; return toast(err.message); }
