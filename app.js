@@ -607,11 +607,6 @@ function workoutMeta(w, nEx) {
 const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long" });
 const monthDayFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
-function weekRange(mon) {
-  const sun = addDays(mon, 6);
-  const a = monthDayFmt.format(mon), b = sun.getMonth() === mon.getMonth() ? String(sun.getDate()) : monthDayFmt.format(sun);
-  return `${a} – ${b}`;
-}
 const pillMeta = (w) => [w.duration_min ? `${w.duration_min} min` : "", w.time_of_day ?? ""].filter(Boolean).join(" · ");
 function pill(w) {
   const meta = pillMeta(w);
@@ -622,10 +617,11 @@ function pill(w) {
 async function renderHome() {
   const mon = weekStart();
   const today = ymd();
-  $("#sub").textContent = weekRange(mon);
+  const end = ymd(addDays(new Date(), 6));          // today and the next 6 days
+  $("#sub").textContent = dayFmt.format(new Date());
   const now = new Date();
   const [{ data: ws }, { data: wh }, { data: focus }, { count: unread }, { data: nextCall }, { data: noted }] = await Promise.all([
-    db.from("workouts").select("*, workout_exercises(count)").gte("scheduled_on", ymd(mon)).lte("scheduled_on", ymd(addDays(mon, 6)))
+    db.from("workouts").select("*, workout_exercises(count)").gte("scheduled_on", ymd(mon)).lte("scheduled_on", end > ymd(addDays(mon, 6)) ? end : ymd(addDays(mon, 6)))
       .order("scheduled_on").order("created_at"),
     db.from("whoop_days").select("day,recovery,hrv,sleep_hours").eq("day", today).maybeSingle(),
     db.from("week_focus").select("body").eq("week", ymd(mon)).maybeSingle(),
@@ -635,7 +631,11 @@ async function renderHome() {
     db.from("calls").select("id,starts_at,notes").eq("notes_status", "done").gte("starts_at", new Date(now - 21 * 864e5).toISOString())
       .order("starts_at", { ascending: false }).limit(1),
   ]);
-  const week = ws ?? [];
+  const all = ws ?? [];
+  const thisWeek = all.filter((w) => w.scheduled_on <= ymd(addDays(mon, 6)));
+  const doneThisWeek = thisWeek.filter((w) => w.completed_at).length;
+  const lastPlanned = all.reduce((m, w) => (w.scheduled_on > m ? w.scheduled_on : m), "");
+  const week = all;
   const todays = week.filter((w) => w.scheduled_on === today);
   const w = todays.find((x) => !x.completed_at) ?? todays[0];
   const others = todays.filter((x) => x !== w);
@@ -682,22 +682,24 @@ async function renderHome() {
       <span><b>${esc(a.text)}</b><span class="small muted">From your call on ${esc(monthDayFmt.format(new Date(nc.starts_at)))}</span></span></label>`);
   });
 
-  // ---- the week
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = addDays(mon, i), key = ymd(d), isToday = key === today;
+  // ---- coming up: tomorrow through 6 days out
+  const days = Array.from({ length: 6 }, (_, i) => {
+    const d = addDays(new Date(), i + 1), key = ymd(d);
     const items = week.filter((x) => x.scheduled_on === key);
-    return `<div class="hw-day${isToday ? " today" : ""}${key < today ? " past" : ""}">
-      <div class="hw-head">${esc(weekdayFmt.format(d))} ${d.getDate()}${isToday ? " · Today" : ""}</div>
-      <div class="hw-pills">${items.length ? items.map(pill).join("") : `<span class="hpill rest">Rest</span>`}</div></div>`;
+    const empty = key > lastPlanned && key > ymd(addDays(mon, 6)) ? `<span class="hpill rest">Not planned yet</span>` : `<span class="hpill rest">Rest</span>`;
+    return `<div class="hw-day">
+      <div class="hw-head">${i === 0 ? "Tomorrow" : esc(weekdayFmt.format(d))} · ${esc(monthDayFmt.format(d))}</div>
+      <div class="hw-pills">${items.length ? items.map(pill).join("") : empty}</div></div>`;
   }).join("");
+  const progress = thisWeek.length ? `<p class="small muted week-done">${doneThisWeek} of ${thisWeek.length} done this week</p>` : "";
 
   app.innerHTML = `
     <div id="install-slot"></div>
-    <h2 class="home-title"><em>Your</em> week</h2>
     ${todayCard}
+    ${progress}
     ${todo.length ? `<h3>To do</h3><div class="card todo-card">${todo.join("")}</div>` : ""}
     ${focus?.body ? `<h3>This week's focus</h3><div class="card focus-card"><p>${esc(focus.body)}</p><span class="small muted">Andrew</span></div>` : ""}
-    <h3>The week</h3>
+    <h3>Coming up</h3>
     <div class="hw">${days}</div>`;
 
   app.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {

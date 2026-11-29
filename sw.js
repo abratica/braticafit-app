@@ -1,6 +1,6 @@
 // App shell cache + push notifications.
-const CACHE = "psh-v54";
-const SHELL = ["./", "index.html", "styles.css?v=38", "app.js?v=48", "call.js?v=1", "manifest.webmanifest", "icons/icon-192-bf.png", "icons/icon-512-bf.png", "icons/logo.webp", "icons/logo-clarity.webp", "icons/wordmark.webp", "icons/wordmark-clarity.webp", "icons/wordmark-lg.webp"];
+const CACHE = "psh-v55";
+const SHELL = ["./", "index.html", "styles.css?v=39", "app.js?v=49", "call.js?v=1", "manifest.webmanifest", "icons/icon-192-bf.png", "icons/icon-512-bf.png", "icons/logo.webp", "icons/logo-clarity.webp", "icons/wordmark.webp", "icons/wordmark-clarity.webp", "icons/wordmark-lg.webp"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -673,3 +673,5 @@ a.btn.primary { color: var(--accent-ink); }
 .hpill.k-video { background: #3B6C9E; }
 .hpill.done { opacity: .55; }
 .hpill.rest { background: var(--chip); color: var(--muted); cursor: default; font-weight: 500; }
+.week-done { margin: 8px 4px 0; }
+#install-slot + .today-card { margin-top: 14px; }
